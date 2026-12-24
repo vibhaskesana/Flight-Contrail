@@ -1,0 +1,352 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=2.2cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{hyperref}
+\usepackage{natbib}
+\usepackage{float}
+\usepackage{siunitx}
+\usepackage{xcolor}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=blue,
+    citecolor=blue,
+    urlcolor=blue
+}
+
+\title{\textbf{Climate-Aware Contrail Prediction and Flight-Level Optimization over Indian Airspace: Real Numerical Weather Analysis, Diurnal Radiative Asymmetry, and Machine Learning Surrogate Modeling}}
+
+\author{
+Kaushik\textsuperscript{1} \quad and \quad Vibha Kesana\textsuperscript{1} \\
+\small \textsuperscript{1}School of Computer Science and Engineering, Vellore Institute of Technology (VIT), Vellore, India
+}
+\date{December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Aviation contrail cirrus accounts for a substantial share of anthropogenic aviation radiative forcing, yet operational avoidance studies have concentrated predominantly on North Atlantic and European mid-latitude corridors. This study presents an audited, physics-based and machine-learning-accelerated framework for contrail formation, persistence, and flight-level climate optimization across three high-density Indian domestic trunk corridors: Delhi--Mumbai (VIDP--VABB), Bengaluru--Delhi (VOBL--VIDP), and Chennai--Kolkata (VOMM--VECC). Following a rigorous domain audit that resolved an \SI{18.58}{K} International Standard Atmosphere (ISA) interpolation error at \SI{300}{hPa} and validated OpenAP fuel-burn $\mathrm{CO_2}$ estimates within $+0.38\%$ of benchmark values (\SI{12674.5}{kg} vs.\ \SI{12627}{kg} for an A320 at FL350), we evaluate Contrail Cirrus Prediction (CoCiP) simulations against both real ECMWF ERA5 Monsoon reanalysis (1 August 2026) and real NOAA GFS Winter forecasts (15 January 2026). Real upper-tropospheric profiles over India are \SI{8.28}{K} to \SI{19.28}{K} warmer than mid-latitude ICAO Doc 7488 ISA between \SI{300}{hPa} and \SI{200}{hPa}, elevating the monsoon persistent contrail zone (PCZ) to \SI{200}{}--\SI{175}{hPa} (\SI{17.31}{\%}--\SI{28.64}{\%} domain coverage under $r_{\mathrm{adj}}=0.97$) while rendering FL310--FL400 contrail-free in real ERA5 monsoon simulations. Consequently, stepping down a Delhi--Mumbai flight from FL410 to FL390 eliminates 100\% of monsoon contrail Energy Forcing ($\mathrm{EF} = \SI{4.60e12}{J} \rightarrow \SI{0}{J}$ at 06:00~UTC) while simultaneously reducing $\mathrm{CO_2}$ burn by $0.47\%$. Incorporating physically consistent astronomic solar radiation reveals sharp diurnal sign-switching: in moist parametric conditions (DEL--BOM, FL350), dawn departures (06:30~IST) yield net cooling ($\mathrm{EF} = \SI{-4.86e14}{J}$), whereas dusk departures (17:30~IST) produce peak warming ($\mathrm{EF} = \SI{+7.83e14}{J}$); on real ERA5 FL410, post-sunset EF (\SI{2.98e12}{J}) exceeds morning EF (\SI{1.63e11}{J}) by $18.3\times$. Finally, we benchmark non-circular machine learning models on two held-out tasks: (i) 6-hour-ahead real ERA5 PCZ forecasting ($12\mathrm{Z}\rightarrow 18\mathrm{Z}$ holdout), where a Physics-Guided Hybrid (HGBC+MLP with Eulerian advection and vertical shear) achieves $\text{ROC-AUC}=0.9374$ and $\text{PR-AUC}=0.5692$ ($+100\%$ over persistence), and (ii) fast CoCiP EF surrogate modeling ($n=418$ trajectories), where an MLP regressor achieves $R^2=0.9518$ and Gradient Boosting classifies net warming ($\mathrm{EF}>0$) with $\text{ROC-AUC}=0.9981$ ($\text{ECE}=0.0173$) in \SI{3.28}{ms} per flight, enabling real-time climate-aware dispatch screening.
+\end{abstract}
+
+\noindent\textbf{Keywords:} Contrail cirrus; CoCiP; Indian airspace; ERA5; NOAA GFS; diurnal radiative forcing; trajectory optimization; machine learning surrogate.
+
+% ============================================================================
+\section{Introduction}
+% ============================================================================
+Non-$\mathrm{CO_2}$ effects from civil aviation—principally persistent contrail cirrus—contribute a larger effective radiative forcing (\SI{57.4}{mW\,m^{-2}}) than cumulative aviation $\mathrm{CO_2}$ emissions (\SI{34.3}{mW\,m^{-2}}) \citep{lee2021aviation}. Global contrail simulations by \citet{teoh2024global} estimate total contrail Energy Forcing ($\mathrm{EF}$) at \SI{5.7e20}{J\,yr^{-1}} across 2019--2021, with roughly 2\% of flights responsible for 80\% of net warming. Because contrail persistence requires cold air satisfying the Schmidt--Appleman Criterion (SAC) \citep{schumann1996sac} embedded within ice-supersaturated regions (ISSRs, $\mathrm{RH}_i \ge 100\%$), tactical vertical diversions of $\pm 2000\text{--}4000\text{ ft}$ can avoid high-forcing layers with modest fuel penalties \citep{teoh2020mitigating,rosenow2018minimizing,avila2019contrail}. For example, \citet{teoh2020mitigating} demonstrated a 59\% reduction in contrail EF across UK airspace at only a $+0.014\%$ fleet fuel penalty, while \citet{avila2019contrail} reported up to 70\% reductions in contrail-forming flight time over the contiguous United States.
+
+Despite rapid aviation growth across South Asia, contrail modeling and route-optimization studies remain heavily skewed toward mid-latitude North Atlantic, European, and North American airspaces \citep{meijer2022contrail,rosenow2019individual}. Global inventories indicate substantially different upper-tropospheric thermodynamic structures over subtropical and monsoon Asia—characterized by a higher tropical tropopause, intense summer monsoon latent heating, and strong winter subtropical westerly jets—making direct extrapolation of mid-latitude flight-level rules unreliable. Moreover, two well-documented modeling challenges limit operational deployment:
+\begin{enumerate}
+    \item \textbf{Numerical Weather Prediction (NWP) Humidity Bias:} Reanalysis datasets such as ECMWF ERA5 systematically underpredict upper-tropospheric $\mathrm{RH}_i$ by 5--15\% compared to in situ IAGOS aircraft hygrometers \citep{petzold2020iagos,reutter2020issr}, limiting raw SAC/ISSR contrail prediction accuracy to roughly 65\% \citep{gierens2020how,hofer2024update}. Recent studies employ artificial neural networks and tree-neural hybrids to debias UTLS humidity \citep{wang2025ml,antonopoulos2026hybrid}.
+    \item \textbf{Computational Latency and Circular ML Evaluation:} Physics-based Lagrangian advection models such as the Contrail Cirrus Prediction model (CoCiP) \citep{schumann2012cocip} require seconds per trajectory when integrated over multi-hour contrail lifetimes, motivating fast surrogate predictors. At the same time, benchmarking machine learning classifiers on synthetic labels deterministically derived from analytical SAC equations produces artificially inflated scores ($F_1 \approx 1.0$) that lack atmospheric predictive value.
+\end{enumerate}
+
+To address these gaps, we present an audited, physics-validated study of contrail formation and flight-level optimization over Indian airspace, making four specific contributions:
+\begin{enumerate}
+    \item \textbf{Physics & Fuel-Burn Auditing:} We identify and resolve an \SI{18.58}{K} ISA interpolation defect in an existing atmospheric builder, verify OpenAP fuel-burn $\mathrm{CO_2}$ calculations against published narrowbody benchmarks, and eliminate silent out-of-domain altitude masking at FL290 by extending the pressure grid to \SI{350}{hPa}.
+    \item \textbf{Real Winter GFS vs.\ Monsoon ERA5 Characterization:} Using real ECMWF ERA5 Monsoon reanalysis and NOAA GFS Winter forecasts over the Delhi--Mumbai corridor, we quantify a \SI{+8.28}{K} to \SI{+19.28}{K} tropical upper-troposphere warm anomaly relative to ICAO ISA, demonstrating why mid-latitude ISA heuristics misidentify monsoon contrail altitudes.
+    \item \textbf{Diurnal Radiative Switching & Corridor Optimization:} Using real ERA5 fields and physically consistent astronomic solar radiation, we characterize strong dawn-cooling versus dusk/night-warming asymmetry and evaluate multi-corridor Pareto trade-offs across Delhi--Mumbai, Bengaluru--Delhi, and Chennai--Kolkata.
+    \item \textbf{Non-Circular ML Benchmarks:} We evaluate seven model families on two strict holdout tasks: 6-hour-ahead forecasting of real ERA5 ISSRs and persistent contrail zones ($12\mathrm{Z}\rightarrow 18\mathrm{Z}$ holdout), and millisecond-scale surrogate prediction of CoCiP Energy Forcing ($n=418$ trajectories).
+\end{enumerate}
+
+% ============================================================================
+\section{Data and Methodology}
+% ============================================================================
+
+\subsection{Study Corridors, Aircraft Models, and Fuel Validation}
+We examine three major domestic trunk corridors spanning distinct latitudinal and zonal regimes of Indian airspace:
+\begin{itemize}
+    \item \textbf{Delhi--Mumbai (VIDP--VABB):} Bounding box \SI{68.0}{\degree}--\SI{78.0}{\degree E}, \SI{15.0}{\degree}--\SI{29.5}{\degree N} (north--south subtropical/tropical transition).
+    \item \textbf{Bengaluru--Delhi (VOBL--VIDP):} Bounding box \SI{75.5}{\degree}--\SI{78.5}{\degree E}, \SI{12.5}{\degree}--\SI{29.5}{\degree N} (meridional corridor spanning southern peninsula to northern plains).
+    \item \textbf{Chennai--Kolkata (VOMM--VECC):} Bounding box \SI{80.0}{\degree}--\SI{89.0}{\degree E}, \SI{12.5}{\degree}--\SI{23.0}{\degree N} (coastal Bay of Bengal corridor).
+\end{itemize}
+Three narrowbody airframes dominating Indian domestic operations are modeled using \texttt{OpenAP} \citep{sun2020openap} and CFM56-class engine parameters inside \texttt{pycontrails}: Airbus A320 ($m=\SI{66000}{kg}$, $\eta=0.36$, $\dot{m}_f=\SI{0.74}{kg\,s^{-1}}$), Airbus A321 ($m=\SI{78000}{kg}$, $\eta=0.36$, $\dot{m}_f=\SI{0.89}{kg\,s^{-1}}$), and Boeing 737-800 ($m=\SI{70000}{kg}$, $\eta=0.35$, $\dot{m}_f=\SI{0.74}{kg\,s^{-1}}$), each with wingspan $b=\SI{35.8}{m}$, $\mathrm{EI}_{\mathrm{nvPM}} = \SI{1.0e15}{kg^{-1}}$, $\mathrm{EI}_{\mathrm{H_2O}} = \SI{1.25}{kg\,kg^{-1}}$, and $\mathrm{CO_2}$ emission index \SI{3.16}{kg\,kg^{-1}}.
+
+\subsection{Physics Audit, ICAO ISA Correction, and Grid Coverage}
+An initial audit of the baseline synthetic atmospheric module (\texttt{physics/met\_builder.py}) revealed a critical implementation defect: \texttt{numpy.interp} was called with descending pressure coordinates (\texttt{ref\_p[::-1]}), which violated strict monotonicity and returned near-constant temperatures ($\approx\SI{209}{K}$) across all cruise pressure levels (\SI{300}{}--\SI{175}{hPa}), causing an \SI{-18.58}{K} error at \SI{300}{hPa} and artificially forcing SAC formation everywhere. We replaced this lookup with the exact analytical ICAO Doc 7488 Standard Atmosphere formulation:
+\begin{equation}
+T_{\mathrm{ISA}}(p) =
+\begin{cases}
+T_0 \left(\dfrac{p}{p_0}\right)^{R L / g}, & p \ge p_{\mathrm{trop}} = \SI{226.32}{hPa}, \\
+\SI{216.65}{K}, & p < p_{\mathrm{trop}},
+\end{cases}
+\label{eq:isa}
+\end{equation}
+where $T_0=\SI{288.15}{K}$, $p_0=\SI{1013.25}{hPa}$, $R=\SI{287.05287}{J\,kg^{-1}\,K^{-1}}$, $L=\SI{0.0065}{K\,m^{-1}}$, and $g=\SI{9.80665}{m\,s^{-2}}$.
+
+A second audit finding uncovered that FL290 (\SI{29000}{ft} $\approx \SI{314.9}{hPa}$) fell outside the default \SI{300}{}--\SI{175}{hPa} pressure grid, causing CoCiP domain-intersection exceptions that were silently caught as zero forcing in initial batch scripts. For all updated multi-corridor diurnal experiments, we extend the vertical grid down to \SI{350}{hPa} (\SI{26600}{ft}) so that FL290 is physically evaluated inside the meteorological domain without exception masking.
+
+\subsection{Real NWP Datasets, CoCiP Physics, and Diurnal Radiation}
+Two real numerical weather datasets stored locally over the Delhi--Mumbai corridor (\SI{0.25}{\degree} $\times$ \SI{0.25}{\degree}, $59\times 41$ grid) provide real-atmosphere benchmarking:
+\begin{enumerate}
+    \item \textbf{Real ECMWF ERA5 Reanalysis (Monsoon):} 1 August 2026 at 00:00, 06:00, 12:00, and 18:00~UTC across five cruise pressure levels (\SI{300}, \SI{250}, \SI{225}, \SI{200}, \SI{175}{hPa}; $48\,380$ 4D cells), including geopotential $z$, temperature $T$, specific humidity $q$, winds $(u,v,w)$, and specific cloud ice water content ($\mathrm{ciwc}$).
+    \item \textbf{Real NOAA NCEP GFS 12h Forecast (Winter):} 15 January 2026 valid at 12:00~UTC across three cruise levels (\SI{300}, \SI{250}, \SI{200}{hPa}; $7\,257$ cells), including temperature, specific humidity, winds, geopotential height, and cloud ice mixing ratio ($\mathrm{icmr}$). For CoCiP advection over a 6-hour horizon (12:00--18:00~UTC), the GFS forecast slice is held quasi-steady.
+\end{enumerate}
+
+Ice relative humidity $\mathrm{RH}_i$ is computed via the Murphy--Koop ice saturation vapor pressure $e_{si}(T)$, and the SAC critical temperature $T_c(p,\eta)$ is solved numerically where the local slope of liquid water saturation equals the mixing line gradient $G = (\mathrm{EI}_{\mathrm{H_2O}} c_p p)/(\varepsilon Q (1 - \eta))$ \citep{schumann1996sac}. Persistent contrail zones (PCZs) satisfy both $T < T_c$ and $\mathrm{RH}_{i,\mathrm{corr}} \ge 100\%$, where $\mathrm{RH}_{i,\mathrm{corr}} = \mathrm{RH}_i / r_{\mathrm{adj}}$. Following \texttt{pycontrails} ERA5 scaling conventions and UTLS dry-bias literature \citep{petzold2020iagos,reutter2020issr}, we test $r_{\mathrm{adj}} \in \{1.00, 0.97, 0.90, 0.85\}$.
+
+Contrail evolution and radiative forcing are simulated with CoCiP \citep{schumann2012cocip,schumann2012rf}, integrating local net radiative forcing ($\mathrm{RF}_{\mathrm{net}} = \mathrm{RF}_{\mathrm{LW}} + \mathrm{RF}_{\mathrm{SW}}$) over segment width $W$, length $L$, and lifetime to yield Energy Forcing $\mathrm{EF}$ ($\si{J}$):
+\begin{equation}
+\mathrm{EF} = \int_0^{t_{\max}} \mathrm{RF}_{\mathrm{net}}(t)\, W(t)\, L(t)\, \mathrm{d}t.
+\end{equation}
+Because constant top-of-atmosphere (TOA) solar flux unphysically forces daytime albedo reflection during night hours, we compute time- and coordinate-resolved diurnal TOA radiation using astronomic solar direct radiation $\mathrm{SDR}(\lambda,\phi,t)$ from \texttt{pycontrails.physics.geo}:
+\begin{equation}
+\mathrm{TSR}(\lambda,\phi,t) = (1 - \alpha_p)\,\mathrm{SDR}(\lambda,\phi,t)\times \SI{3600}{s}, \quad \mathrm{TTR} = -\mathrm{OLR} \times \SI{3600}{s},
+\end{equation}
+with clear-sky baseline planetary albedo $\alpha_p = 0.30$ and outgoing longwave radiation $\mathrm{OLR} = \SI{240}{W\,m^{-2}}$, plus a monsoon deep-convective cloud sensitivity test ($\alpha_p = 0.35$, $\mathrm{OLR} = \SI{180}{W\,m^{-2}}$).
+
+\subsection{Non-Circular Machine Learning Frameworks}
+To eliminate label circularity, we design two strict out-of-sample benchmarks:
+\begin{enumerate}
+    \item \textbf{Benchmark 1 — 6-Hour-Ahead Real ERA5 ISSR and PCZ Forecasting:} Using all $36\,285$ temporal transitions $(t \rightarrow t + \SI{6}{h})$ in the 1 August 2026 ERA5 field, we train strictly on earlier transitions ($00\mathrm{Z}\rightarrow 06\mathrm{Z}$ and $06\mathrm{Z}\rightarrow 12\mathrm{Z}$, $n=24\,190$) and evaluate on the held-out future window ($12\mathrm{Z}\rightarrow 18\mathrm{Z}$, $n=12\,095$). We compare a persistence baseline against Logistic Regression, Random Forest, Gradient Boosting (GBC), HistGradientBoosting (HGBC), a two-layer MLP (64--32), and a Physics-Guided Hybrid (HGBC+MLP ensemble) augmented with SAC temperature margin ($T - T_c$), Eulerian horizontal advection proxies ($-u\partial_x T - v\partial_y T$, $-u\partial_x q - v\partial_y q$), and vertical wind shear ($|\partial \mathbf{u}/\partial p|$).
+    \item \textbf{Benchmark 2 — Fast CoCiP Energy Forcing Surrogate:} Combining all physically consistent diurnal multi-corridor simulations ($n=252$), real ERA5 monsoon flights ($n=106$), and real GFS winter flights ($n=60$) yields $n=418$ audited trajectories ($27.5\%$ net warming, $\mathrm{EF} > 0$). Using 5-fold stratified/K-fold cross-validation, we evaluate (a) binary classification of net warming ($\mathrm{EF} > 0$) versus a Physics SAC-Only heuristic, and (b) continuous $\mathrm{EF}$ regression ($\si{10^{14}\,J}$), reporting Precision, Recall, $F_1$, PR-AUC, ROC-AUC, Brier score, Expected Calibration Error (ECE), MAE, RMSE, $R^2$, and per-flight inference latency.
+\end{enumerate}
+
+% ============================================================================
+\section{Results}
+% ============================================================================
+
+\subsection{Physics Audit and Fuel-Burn Validation}
+Replacing the reversed-array interpolation bug with Eq.~\eqref{eq:isa} eliminates all $>1\%$ temperature deviations across the \SI{300}{}--\SI{175}{hPa} domain (Table~\ref{tab:audit}). At FL350 over Delhi--Mumbai, OpenAP estimates \SI{4010.9}{kg} of fuel burn and \SI{12674.5}{kg} of $\mathrm{CO_2}$ for an A320, deviating by $+0.38\%$ from the published OpenAP reference (\SI{12627}{kg}) \citep{sun2020openap}. Across the three aircraft types at FL350, flight $\mathrm{CO_2}$ spans \SI{12674.5}{kg} (A320), \SI{13337.2}{kg} (B738), and \SI{15570.4}{kg} (A321).
+
+\begin{table}[H]
+\centering
+\caption{Audit of ICAO Doc 7488 ISA temperature profile fix and OpenAP fuel/$\mathrm{CO_2}$ validation at FL350 (Delhi--Mumbai).}
+\label{tab:audit}
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+Pressure / Aircraft & Pre-Fix Bug (K) & Corrected ISA (K) & Reference & Status \\
+\midrule
+\SI{300}{hPa} & $\sim 210.00$ & 228.58 & 228.58 K (ICAO) & $-18.58\text{ K}$ bug fixed \\
+\SI{250}{hPa} & $\sim 209.00$ & 220.79 & 220.79 K (ICAO) & $-11.79\text{ K}$ bug fixed \\
+\SI{225}{hPa} & $\sim 209.00$ & 216.65 & 216.65 K (ICAO) & $-7.65\text{ K}$ bug fixed \\
+\SI{200}{hPa} & $\sim 209.00$ & 216.65 & 216.65 K (ICAO) & $-7.65\text{ K}$ bug fixed \\
+\SI{175}{hPa} & $\sim 209.00$ & 216.65 & 216.65 K (ICAO) & $-7.65\text{ K}$ bug fixed \\
+\midrule
+A320 FL350 $\mathrm{CO_2}$ & --- & \SI{12674.5}{kg} & \SI{12627.0}{kg} (OpenAP) & $+0.38\%$ deviation \\
+B738 FL350 $\mathrm{CO_2}$ & --- & \SI{13337.2}{kg} & --- & \SI{4220.6}{kg} fuel \\
+A321 FL350 $\mathrm{CO_2}$ & --- & \SI{15570.4}{kg} & --- & \SI{4927.4}{kg} fuel \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Real Winter GFS vs.\ Monsoon ERA5 vs.\ ICAO ISA Profiles}
+Table~\ref{tab:nwp_profiles} and Figure~\ref{fig:nwp_profiles} contrast real Indian upper-tropospheric meteorology against mid-latitude ICAO ISA across \SI{300}{}--\SI{175}{hPa}. Two structural regimes emerge:
+\begin{enumerate}
+    \item \textbf{Monsoon Anticyclone Warm Anomaly (ERA5, 1 August 2026):} Mean temperatures at \SI{300}{hPa} (\SI{247.87}{K}), \SI{250}{hPa} (\SI{237.97}{K}), and \SI{225}{hPa} (\SI{232.29}{K}) exceed ICAO ISA by $+19.28\text{ K}$, $+17.18\text{ K}$, and $+15.64\text{ K}$, respectively. Because tropical tropopause heights sit well above \SI{175}{hPa}, SAC formation is completely absent at \SI{300}{}--\SI{250}{hPa} ($\text{SAC}=0\%$), reaches $37.49\%$ at \SI{225}{hPa}, and saturates at $100\%$ only at \SI{200}{}--\SI{175}{hPa}. Simultaneously, monsoon moisture climbs toward the tropopause, driving raw ISSR area from $3.81\%$ (\SI{300}{hPa}) to $21.95\%$ (\SI{175}{hPa}), with $r_{\mathrm{adj}}=0.97$ ($0.90$) yielding $28.64\%$ ($37.00\%$) PCZ coverage at \SI{175}{hPa}.
+    \item \textbf{Winter Subtropical Jet Regime (GFS, 15 January 2026 12Z):} Mean temperatures are \SI{+3.06}{K} to \SI{+8.67}{K} warmer than ISA, but strong meridional gradients ($T_{\min} = \SI{211.84}{K}$ at \SI{200}{hPa}) allow SAC formation along northern segments ($38.94\%$ at \SI{300}{hPa}, $72.39\%$ at \SI{250}{hPa}, $100\%$ at \SI{200}{hPa}) beneath a fierce subtropical jet averaging \SI{30.8}{}--\SI{41.7}{m\,s^{-1}} (peak \SI{61.9}{m\,s^{-1}}). Despite meeting SAC, winter cruise air is extremely dry ($\mathrm{RH}_i$ mean $20.0\text{--}34.0\%$, raw $\mathrm{ISSR}=0\%$), yielding only $2.36\text{--}5.91\%$ PCZ area even after aggressive $r_{\mathrm{adj}}=0.97\text{--}0.90$ bias scaling.
+\end{enumerate}
+
+\begin{table}[H]
+\centering
+\caption{Upper-tropospheric thermodynamic and dynamical characterization over the Delhi--Mumbai corridor (\SI{15.0}{\degree}--\SI{29.5}{\degree N}, \SI{68.0}{\degree}--\SI{78.0}{\degree E}) from real ERA5 Monsoon and NOAA GFS Winter datasets.}
+\label{tab:nwp_profiles}
+\small
+\begin{tabular}{@{}lccccccccc@{}}
+\toprule
+Dataset & $p$ & $T_{\mathrm{mean}}$ & $\Delta T_{\mathrm{ISA}}$ & $q_{\mathrm{mean}}$ & $\mathrm{RH}_i$ mean & Wind mean & SAC & ISSR & PCZ ($r_{\mathrm{adj}}$) \\
+ & (hPa) & (K) & (K) & (ppmv) & (\%) & ($\si{m\,s^{-1}}$) & (\%) & (\%) & 1.00 / 0.97 / 0.90 \\
+\midrule
+ERA5 Mon. & 300 & 247.87 & $+19.28$ & 1010.8 & 48.1 & 7.8  & 0.00  & 3.81  & 0.00 / 0.00 / 0.00 \\
+ERA5 Mon. & 250 & 237.97 & $+17.18$ & 512.5  & 58.6 & 10.1 & 0.00  & 8.72  & 0.00 / 0.00 / 0.00 \\
+ERA5 Mon. & 225 & 232.29 & $+15.64$ & 303.7  & 58.8 & 11.4 & 37.49 & 7.93  & 2.61 / 4.63 / 6.97 \\
+ERA5 Mon. & 200 & 225.85 & $+9.20$  & 181.9  & 65.5 & 12.6 & 100.0 & 12.10 & 12.10 / 17.31 / 22.56 \\
+ERA5 Mon. & 175 & 218.67 & $+2.02$  & 97.3   & 74.2 & 14.4 & 100.0 & 21.95 & 21.95 / 28.64 / 37.00 \\
+\midrule
+GFS Win.  & 300 & 236.87 & $+8.28$  & 169.6  & 34.0 & 30.8 & 38.94 & 0.00  & 0.00 / 2.36 / 5.37 \\
+GFS Win.  & 250 & 229.46 & $+8.67$  & 65.9   & 27.2 & 37.1 & 72.39 & 0.00  & 0.00 / 3.47 / 5.91 \\
+GFS Win.  & 200 & 219.71 & $+3.06$  & 22.6   & 20.0 & 41.7 & 100.0 & 0.00  & 0.00 / 0.00 / 0.00 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{figures/fig1_nwp_profiles.png}
+\caption{Vertical comparison of real ECMWF ERA5 Monsoon (1 August 2026) and real NOAA GFS Winter (15 January 2026) against ICAO Doc 7488 ISA over Delhi--Mumbai: (a) ambient temperature with shaded min--max span and SAC threshold, (b) relative humidity over ice and PCZ area coverage, and (c) horizontal wind speed contrasting the winter subtropical jet with weak monsoon flow.}
+\label{fig:nwp_profiles}
+\end{figure}
+
+\subsection{Real-ERA5 Monsoon and Real-GFS Winter CoCiP Optimization}
+Running CoCiP directly over the real 1 August 2026 ERA5 field across FL310--FL410 confirms the vertical shift inferred from Table~\ref{tab:nwp_profiles} (Table~\ref{tab:real_era5_cocip}, Figure~\ref{fig:era5_diurnal}a). Across all six departure times (00:30--13:30~UTC), all flights between FL310 and FL400 produce exactly $\mathrm{EF} = \SI{0}{J}$ (with $0\text{--}8.0\%$ SAC waypoints at FL400 and zero persistent segments). Persistent contrails form exclusively at FL410, where EF exhibits strong diurnal and physical sensitivities:
+\begin{itemize}
+    \item \textbf{Diurnal Amplification ($18.3\times$):} At 03:00~UTC (08:30~IST), daytime solar reflection ($\mathrm{RF}_{\mathrm{SW}} = \SI{-2.692}{W\,m^{-2}}$) nearly offsets longwave warming ($\mathrm{RF}_{\mathrm{LW}} = \SI{+2.558}{W\,m^{-2}}$), keeping $\mathrm{EF} = \SI{1.625e11}{J}$. By 13:30~UTC (19:00~IST, post-sunset), $\mathrm{RF}_{\mathrm{SW}} = 0$ and $\mathrm{RF}_{\mathrm{LW}} = \SI{+9.213}{W\,m^{-2}}$, increasing EF $18.3\times$ to \SI{2.982e12}{J}. Midday 06:00~UTC attains the highest clear-sky EF (\SI{4.595e12}{J}) due to a \SI{5.48}{h} contrail advection lifetime inside an upper-level humid pocket ($\mathrm{RH}_{i,\max} = 106.2\%$).
+    \item \textbf{Aircraft & Heading Sign-Reversals:} At 03:00~UTC FL410 ($r_{\mathrm{adj}}=0.97$), A321 yields net cooling ($\mathrm{EF} = \SI{-1.149e11}{J}$) and northbound BOM$\rightarrow$DEL A320 yields slight cooling ($\mathrm{EF} = \SI{-2.84e9}{J}$), whereas evening departures (13:30~UTC) warm strongly across all aircraft (\SI{2.98e12}{}--\SI{3.88e12}{J}).
+    \item \textbf{Monsoon Cloud Masking & Dry-Bias Sensitivity:} Lowering OLR to \SI{180}{W\,m^{-2}} beneath monsoon convective cloud flips 03:00~UTC FL410 forcing from warming to net cooling ($\mathrm{EF} = \SI{-5.145e11}{J}$) and halves 13:30~UTC warming (\SI{1.390e12}{J}). Conversely, compensating for a 10\% UTLS dry bias ($r_{\mathrm{adj}}=0.90$) amplifies 13:30~UTC FL410 EF by $5.4\times$ to \SI{1.618e13}{J}.
+    \item \textbf{Optimal Monsoon Flight-Level Policy:} Rather than descending to FL290 (as mid-latitude ISA heuristics dictate), stepping a monsoon DEL--BOM flight down by just \SI{2000}{ft} from FL410 to FL390 eliminates 100\% of contrail EF while reducing $\mathrm{CO_2}$ burn from \SI{12842.5}{kg} to \SI{12781.7}{kg} ($-0.47\%$).
+\end{itemize}
+
+In the 60 real Winter GFS CoCiP runs (15 January 2026 12Z, FL310--FL380), SAC waypoints occur on northern segments at FL370 ($10\text{--}12/59$) and FL380 ($19/59$, $32.2\%$), yet $\mathrm{EF} = \SI{0}{J}$ across all runs even at $r_{\mathrm{adj}}=0.85$ because ambient $\mathrm{RH}_{i,\max}$ along the cold northern leg remains below ice saturation ($22.4\text{--}28.0\%$ at FL370--FL380, $71.6\%$ at warmer FL310).
+
+\begin{table}[H]
+\centering
+\caption{Real ECMWF ERA5 Monsoon (1 August 2026) CoCiP results at FL410 over Delhi--Mumbai (FL310--FL400 produced $\mathrm{EF}=\SI{0}{J}$ across all 00:30--13:30~UTC departures).}
+\label{tab:real_era5_cocip}
+\small
+\begin{tabular}{@{}lcccccccccc@{}}
+\toprule
+Regime & Dir. & Acft. & Dep. & $r_{\mathrm{adj}}$ & $\mathrm{CO_2}$ & SAC & Segs & Max Age & $\mathrm{RF}_{\mathrm{LW}}$ / $\mathrm{RF}_{\mathrm{SW}}$ & EF \\
+ & & & (UTC) & & (kg) & (\%) & & (h) & ($\si{W\,m^{-2}}$) & ($10^{12}\text{ J}$) \\
+\midrule
+Clear OLR240 & DEL--BOM & A320 & 00:30 & 0.97 & 12842.5 & 100.0 & 0  & 0.00 & 0.00 / 0.00   & 0.00 \\
+Clear OLR240 & DEL--BOM & A320 & 03:00 & 0.97 & 12842.5 & 92.0  & 22 & 2.35 & $+2.56$ / $-2.69$ & $+0.16$ \\
+Clear OLR240 & DEL--BOM & A320 & 06:00 & 0.97 & 12842.5 & 83.0  & 36 & 5.48 & $+8.05$ / $-5.46$ & $+4.60$ \\
+Clear OLR240 & DEL--BOM & A320 & 09:00 & 0.97 & 12842.5 & 76.1  & 26 & 2.45 & $+8.25$ / $-7.01$ & $+0.72$ \\
+Clear OLR240 & DEL--BOM & A320 & 12:00 & 0.97 & 12842.5 & 63.6  & 21 & 1.50 & $+6.75$ / $-1.49$ & $+2.29$ \\
+Clear OLR240 & DEL--BOM & A320 & 13:30 & 0.97 & 12842.5 & 60.2  & 31 & 2.00 & $+9.21$ / $0.00$  & $+2.98$ \\
+\midrule
+Clear OLR240 & DEL--BOM & A321 & 03:00 & 0.97 & 15860.6 & 92.0  & 20 & 2.00 & $+2.51$ / $-2.81$ & $-0.11$ \\
+Monsoon OLR180 & DEL--BOM & A320 & 03:00 & 0.97 & 12842.5 & 92.0 & 22 & 2.35 & $+1.21$ / $-2.27$ & $-0.51$ \\
+Return Dir.  & BOM--DEL & A320 & 03:00 & 0.97 & 12842.5 & 94.3  & 18 & 1.58 & $+3.14$ / $-3.66$ & $-0.003$ \\
+Dry-Bias Sens. & DEL--BOM & A320 & 13:30 & 0.90 & 12842.5 & 62.5 & 50 & 4.50 & $+15.53$ / $0.00$ & $+16.18$ \\
+Clear OLR240 & DEL--BOM & B738 & 13:30 & 0.97 & 13582.1 & 56.8  & 33 & 2.50 & $+9.42$ / $0.00$  & $+3.88$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{figures/fig2_era5_diurnal_sensitivity.png}
+\caption{(a) Real ECMWF ERA5 Monsoon FL410 Energy Forcing across departure times and monsoon cloud OLR=180 cooling flip (FL310--FL400 yield zero EF). (b) Parametric diurnal SW/LW switching across FL290--FL410 for Delhi--Mumbai (Moist $1.5\times$, astronomic TOA radiation).}
+\label{fig:era5_diurnal}
+\end{figure}
+
+\subsection{Multi-Corridor Diurnal Switching, Seasonal Sensitivity, and Pareto Trade-Offs}
+With the pressure grid extended to \SI{350}{hPa} and astronomic diurnal radiation enabled ($n=252$ runs, Table~\ref{tab:diurnal_pareto}, Figure~\ref{fig:era5_diurnal}b and Figure~\ref{fig:corridor_pareto}), FL290 triggers minimal SAC ($0.88\%$ mean, $4.5\%$ max) and produces $\mathrm{EF} = \SI{0}{J}$ across all 36 FL290 combinations, establishing FL290--FL310 as universally persistent-contrail-free under ISA-based profiles. Crucially, time-of-day induces a sharp cooling-to-warming inversion at FL350 under Moist ($1.5\times$) conditions:
+\begin{itemize}
+    \item \textbf{Delhi--Mumbai (FL350):} Dawn (06:30~IST) produces strong cooling ($\mathrm{EF} = \SI{-4.859e14}{J}$), Noon (11:30~IST) shifts to warming (\SI{+3.488e14}{J}), and Dusk (17:30~IST) / Night (21:30~IST) peak at \SI{+7.827e14}{J} and \SI{+7.790e14}{J}.
+    \item \textbf{Bengaluru--Delhi (FL350):} Dawn yields \SI{-3.642e14}{J} vs.\ Dusk \SI{+7.029e14}{J} (diurnal mean \SI{+3.024e14}{J}).
+    \item \textbf{Chennai--Kolkata (FL350):} Remains substantially cooler (\SI{-1.178e13}{J} Dawn, \SI{+2.916e13}{J} Dusk, diurnal mean \SI{+1.716e13}{J}), $95\%$ lower than Delhi--Mumbai at the same altitude because southern tropical latitudes are warmer at \SI{250}{hPa}, confining persistence largely to FL370 (\SI{5.155e14}{J} diurnal mean).
+\end{itemize}
+
+Across the four seasonal humidity regimes in the parametric audit (\texttt{results\_C\_seasonal.csv}, Figure~\ref{fig:corridor_pareto}a), FL350 EF varies by 100\%--127.3\% from dry winter ($1.0\times$, $\mathrm{EF}=0$) to monsoon ($2.5\times$, \SI{1.534e15}{J} DEL--BOM, \SI{1.658e15}{J} BLR--DEL, \SI{8.343e14}{J} MAA--CCU). Stepping down from standard cruise (FL350) to FL310/FL290 eliminates 100\% of contrail warming while reducing $\mathrm{CO_2}$ burn by $0.70\%\text{--}1.00\%$ along the same great-circle trajectory (zero distance penalty), outperforming the $+0.014\%$ fuel penalty for $59\%$ EF reduction reported in European/UK airspace \citep{teoh2020mitigating} during dusk/night warming windows. Conversely, stepping down during Dawn (06:30~IST) removes beneficial daytime SW cooling, underscoring the necessity of time-resolved optimization.
+
+\begin{table}[H]
+\centering
+\caption{Diurnal and corridor Pareto summary under Moist ($1.5\times$) ISA+gradient conditions with astronomic TOA radiation (A320).}
+\label{tab:diurnal_pareto}
+\small
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+Corridor & FL & $\mathrm{CO_2}$ (kg) & $\Delta\mathrm{CO_2}$ vs.\ FL350 & Dawn EF ($10^{14}\text{ J}$) & Dusk EF ($10^{14}\text{ J}$) & Diurnal Mean EF ($10^{14}\text{ J}$) \\
+\midrule
+Delhi--Mumbai    & FL290 & 12548.5 & $-0.99\%$ & 0.00  & 0.00  & 0.00 \\
+Delhi--Mumbai    & FL310 & 12586.0 & $-0.70\%$ & 0.00  & 0.00  & 0.00 \\
+Delhi--Mumbai    & FL330 & 12628.0 & $-0.37\%$ & $-0.30$ & $+0.47$ & $+0.21$ \\
+Delhi--Mumbai    & FL350 & 12674.5 & Baseline  & $-4.86$ & $+7.83$ & $+3.56$ \\
+Delhi--Mumbai    & FL370 & 12725.8 & $+0.40\%$ & $-1.33$ & $+19.97$ & $+12.09$ \\
+\midrule
+Bengaluru--Delhi & FL310 & 12586.0 & $-0.70\%$ & 0.00  & 0.00  & 0.00 \\
+Bengaluru--Delhi & FL350 & 12674.5 & Baseline  & $-3.64$ & $+7.03$ & $+3.02$ \\
+Bengaluru--Delhi & FL370 & 12725.8 & $+0.40\%$ & $+0.02$ & $+17.02$ & $+10.56$ \\
+\midrule
+Chennai--Kolkata & FL330 & 12628.0 & $-0.37\%$ & 0.00  & 0.00  & 0.00 \\
+Chennai--Kolkata & FL350 & 12674.5 & Baseline  & $-0.12$ & $+0.29$ & $+0.17$ \\
+Chennai--Kolkata & FL370 & 12725.8 & $+0.40\%$ & $+1.95$ & $+6.89$ & $+5.16$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{figures/fig3_corridor_pareto_seasonal.png}
+\caption{(a) Seasonal FL350 Energy Forcing asymmetry across all three Indian corridors. (b) Fuel-burn $\mathrm{CO_2}$ versus diurnal-mean contrail EF trade-off curve across FL290--FL410 (Moist $1.5\times$).}
+\label{fig:corridor_pareto}
+\end{figure}
+
+\subsection{Non-Circular Machine Learning Benchmarks}
+
+\subsubsection{Benchmark 1: 6-Hour-Ahead Real ERA5 ISSR and PCZ Forecasting}
+Table~\ref{tab:ml_pcz} and Figure~\ref{fig:ml_benchmarks}a report performance on the strictly held-out future ERA5 window ($12\mathrm{Z}\rightarrow 18\mathrm{Z}$, $n=12\,095$ grid cells; positive rates $13.16\%$ for ISSR and $7.84\%$ for PCZ). Because moisture evolves dynamically via advection and vertical motion, naive persistence achieves only $\text{PR-AUC} = 0.2846$ ($\text{ROC-AUC} = 0.7587$) for PCZ forecasting. An unguided MLP collapses in recall ($0.0591$, $F_1=0.1107$) under diurnal temperature/moisture distribution shift. Augmenting HGBC+MLP with physical advection, vertical wind shear, and SAC temperature margin in the Physics-Guided Hybrid yields the strongest overall discrimination and calibration on PCZ forecasting ($\text{ROC-AUC} = 0.9374$, $\text{PR-AUC} = 0.5692$, $F_1 = 0.5127$, $\text{Brier} = 0.0478$, $\text{ECE} = 0.0218$) and the highest $\text{ROC-AUC}$ ($0.9060$) and lowest Brier score ($0.0760$) on ISSR forecasting. Random Forest feature importance ranks $T$ ($10.0\%$), $T - T_c$ ($9.5\%$), geopotential height $z$ ($8.7\%$), and $\mathrm{RH}_i$ ($7.5\%$) as the top predictors.
+
+\begin{table}[H]
+\centering
+\caption{6-hour-ahead forecasting on real ECMWF ERA5 (1 August 2026; train: $00\mathrm{Z}\rightarrow 06\mathrm{Z}, 06\mathrm{Z}\rightarrow 12\mathrm{Z}$; held-out test: $12\mathrm{Z}\rightarrow 18\mathrm{Z}$, $n=12\,095$).}
+\label{tab:ml_pcz}
+\small
+\begin{tabular}{@{}llccccccc@{}}
+\toprule
+Task & Model & Prec. & Rec. & $F_1$ & PR-AUC & ROC-AUC & Brier $\downarrow$ & ECE $\downarrow$ \\
+\midrule
+ISSR & Persistence Baseline ($t$) & 0.4714 & 0.5697 & 0.5159 & 0.3252 & 0.7364 & 0.1155 & 0.0748 \\
+ISSR & Logistic Regression       & 0.4145 & 0.6928 & 0.5187 & 0.5200 & 0.8626 & 0.1093 & 0.1105 \\
+ISSR & Random Forest             & 0.5655 & 0.4661 & 0.5110 & 0.5618 & 0.8895 & 0.0819 & \textbf{0.0255} \\
+ISSR & Gradient Boosting (GBC)   & 0.5498 & 0.5025 & 0.5251 & 0.5178 & 0.8823 & 0.0860 & 0.0329 \\
+ISSR & HistGradBoost (HGBC)      & 0.5954 & 0.5000 & 0.5435 & 0.5456 & 0.8839 & 0.0828 & 0.0400 \\
+ISSR & MLP (64--32)              & \textbf{0.7633} & 0.4680 & \textbf{0.5802} & \textbf{0.6610} & 0.8841 & 0.0771 & 0.0689 \\
+ISSR & Physics-Guided Hybrid     & 0.5831 & 0.5377 & 0.5595 & 0.5863 & \textbf{0.9060} & \textbf{0.0760} & 0.0261 \\
+\midrule
+PCZ  & Persistence Baseline ($t$) & 0.4326 & \textbf{0.5823} & 0.4964 & 0.2846 & 0.7587 & 0.0760 & 0.0560 \\
+PCZ  & Logistic Regression       & 0.3548 & 0.5411 & 0.4286 & 0.3709 & 0.8955 & 0.0752 & 0.0695 \\
+PCZ  & Random Forest             & 0.4863 & 0.4314 & 0.4572 & 0.4971 & 0.9247 & 0.0547 & 0.0267 \\
+PCZ  & Gradient Boosting (GBC)   & 0.5230 & 0.4684 & 0.4942 & 0.4717 & 0.9245 & 0.0537 & \textbf{0.0195} \\
+PCZ  & HistGradBoost (HGBC)      & 0.5258 & 0.4293 & 0.4727 & 0.4698 & 0.9220 & 0.0571 & 0.0373 \\
+PCZ  & MLP (64--32)              & \textbf{0.8750} & 0.0591 & 0.1107 & 0.5475 & 0.9084 & 0.0715 & 0.0728 \\
+PCZ  & Physics-Guided Hybrid     & 0.5647 & 0.4694 & \textbf{0.5127} & \textbf{0.5692} & \textbf{0.9374} & \textbf{0.0478} & 0.0218 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsubsection{Benchmark 2: Fast CoCiP Energy Forcing Surrogate}
+Table~\ref{tab:ml_surrogate} and Figure~\ref{fig:ml_benchmarks}b show 5-fold out-of-fold surrogate accuracy across all $n=418$ trajectories. A naive SAC-only heuristic attains only $F_1 = 0.5651$ and $\text{Precision} = 0.3938$ ($\text{ECE} = 0.3337$) because 60.6\% of SAC-triggering flights either fail to persist or produce net cooling. Tree ensembles and neural surrogates raise classification performance to $F_1 = 0.9617$ (Random Forest) and $\text{ROC-AUC} = 0.9981$, $\text{ECE} = 0.0173$ (GBC) in \SI{3.28}{ms} per flight—over two orders of magnitude faster than full Lagrangian CoCiP advection. For continuous EF regression ($\si{10^{14}\,J}$), linear Ridge regression captures only $R^2 = 0.3914$, whereas the MLP regressor achieves $R^2 = 0.9518$ ($\text{RMSE} = \SI{1.377e14}{J}$) and Random Forest achieves the lowest MAE (\SI{0.515e14}{J}). Surrogate feature importance confirms that peak ambient $\mathrm{RH}_i$ ($28.5\%$), ice supersaturation excess ($26.7\%$), and solar hour harmonics ($24.5\%$) dominate EF variance, while SAC percentage contributes $<0.1\%$.
+
+\begin{table}[H]
+\centering
+\caption{5-fold out-of-fold CoCiP Energy Forcing surrogate classification ($\mathrm{EF}>0$) and regression ($\si{10^{14}\,J}$) across $n=418$ diurnal and real-NWP trajectories.}
+\label{tab:ml_surrogate}
+\small
+\begin{tabular}{@{}lccccccc|ccc@{}}
+\toprule
+ & \multicolumn{7}{c|}{Net-Warming Classification ($\mathrm{EF}>0$)} & \multicolumn{3}{c}{EF Regression ($\si{10^{14}\,J}$)} \\
+Model & Prec. & Rec. & $F_1$ & PR-AUC & ROC-AUC & ECE $\downarrow$ & ms/flt & MAE $\downarrow$ & RMSE $\downarrow$ & $R^2$ $\uparrow$ \\
+\midrule
+SAC-Only Heuristic & 0.3938 & \textbf{1.0000} & 0.5651 & 0.3938 & 0.7079 & 0.3337 & 0.065 & --- & --- & --- \\
+Linear / Ridge     & 0.8191 & 0.6696 & 0.7368 & 0.8254 & 0.9470 & 0.0563 & 0.111 & 2.908 & 4.896 & 0.3914 \\
+Random Forest      & 0.9417 & 0.9826 & \textbf{0.9617} & 0.9918 & 0.9967 & 0.0280 & 4.812 & \textbf{0.515} & 1.608 & 0.9343 \\
+Grad. Boost (GB/R) & 0.9407 & 0.9652 & 0.9528 & \textbf{0.9951} & \textbf{0.9981} & \textbf{0.0173} & 3.281 & 0.516 & 1.545 & 0.9394 \\
+HistGradBoost      & 0.9402 & 0.9565 & 0.9483 & 0.9921 & 0.9973 & 0.0198 & 5.582 & 0.838 & 2.187 & 0.8786 \\
+MLP (64--32)       & 0.9474 & 0.9391 & 0.9432 & 0.9889 & 0.9953 & 0.0204 & 11.12 & 0.588 & \textbf{1.377} & \textbf{0.9518} \\
+Physics Hybrid     & \textbf{0.9478} & 0.9478 & 0.9478 & 0.9938 & 0.9974 & 0.0250 & 14.44 & 0.585 & 1.851 & 0.9130 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{figures/fig4_ml_benchmarks.png}
+\caption{Non-circular machine learning benchmarks: (a) 6h-ahead real ERA5 PCZ forecasting on held-out $12\mathrm{Z}\rightarrow 18\mathrm{Z}$ grid cells, and (b) 5-fold out-of-fold CoCiP Energy Forcing surrogate regression $R^2$ and MAE across $n=418$ flights.}
+\label{fig:ml_benchmarks}
+\end{figure}
+
+% ============================================================================
+\section{Discussion: Operational Implications for Indian Airspace}
+% ============================================================================
+Our results demonstrate three practical rules for climate-aware air traffic management over India:
+\begin{enumerate}
+    \item \textbf{Do Not Apply Mid-Latitude ISA Thresholds in Monsoon Airspace:} Mid-latitude ISA assumptions predict peak contrail warming at FL350--FL370 over India. Real ERA5 monsoon profiles prove that latent heating raises temperatures by $+17.18\text{ K}$ at \SI{250}{hPa}, keeping FL310--FL400 entirely contrail-free and concentrating persistent contrails at FL410 (\SI{175}{hPa}). Dispatching an August monsoon flight down to FL290 would burn unnecessary fuel without any climate benefit, whereas a modest step-down from FL410 to FL390 achieves $-100\%$ contrail EF alongside a $-0.47\%$ $\mathrm{CO_2}$ reduction.
+    \item \textbf{Time-of-Day Selective Avoidance:} Dawn flights (06:30~IST) over moist Indian layers frequently generate net-cooling contrails ($\mathrm{EF} < 0$) that persist through high solar zenith angles. Climate-aware dispatch should selectively target dusk and nocturnal operations (17:30--00:00~IST) and convective cloud-free upper-tropospheric pockets where $\mathrm{RF}_{\mathrm{SW}} \rightarrow 0$.
+    \item \textbf{Corridor Stratification & Fast Surrogate Screening:} East--west coastal routes such as Chennai--Kolkata remain too warm at FL330--FL350 for large warming contrails across most regimes, concentrating risk at higher altitudes (FL370+) and peak monsoon months. Using a calibrated GBC/MLP surrogate (\SI{3.3}{}--\SI{11.1}{ms} per flight) allows pre-tactical flight-plan screening across thousands of daily Indian departures before invoking full Lagrangian CoCiP verification on high-risk flights.
+\end{enumerate}
+
+% ============================================================================
+\section{Limitations and Future Work}
+% ============================================================================
+Several limitations govern the scope of these findings and define immediate next steps:
+\begin{itemize}
+    \item \textbf{Single-Day Synoptic NWP Snapshots:} Real atmospheric validation utilized one monsoon ERA5 day (1 August 2026) and one winter GFS forecast (15 January 2026 12Z) cached locally because automated Copernicus CDS, NOAA AWS, and OpenSky REST queries encountered network SSL certificate inspection blocks. Extending the pipeline to multi-year ERA5 climatology and historical OpenSky ADS-B trajectories is essential to establish annual Indian contrail EF budgets.
+    \item \textbf{Lack of Satellite & In Situ Humidity Ground Truth:} Although lightweight U-Net segmentation (\texttt{ml/contrail\_unet.py}) and humidity-correction MLP modules (\texttt{ml/humidity\_correction.py}) exist in the system architecture, labeled Himawari-9 AHI contrail masks and Indian IAGOS humidity soundings were unavailable during this phase; accordingly, those modules are excluded from our experimental claims and sensitivity to UTLS dry bias is bounded parametrically via $r_{\mathrm{adj}} \in [0.85, 1.00]$.
+    \item \textbf{Astronomic TOA Radiation Model:} Real ERA5 runs coupled reanalysis 3D meteorology with astronomic clear-sky/convective OLR parametrizations rather than ERA5 broadband hourly radiative fluxes; incorporating full ERA5 surface/TOA radiative fluxes and multi-layer cloud overlap remains an active extension.
+\end{itemize}
+
+% ============================================================================
+\section{Conclusions}
+% ============================================================================
+We developed, audited, and experimentally benchmarked a climate-aware contrail modeling and flight-level optimization framework tailored to Indian domestic aviation. Resolving an \SI{18.58}{K} ISA interpolation defect and extending pressure coverage to \SI{350}{hPa} yielded OpenAP fuel-burn $\mathrm{CO_2}$ accuracy within $+0.38\%$ of reference values and verified contrail-free lower-cruise regimes. Contrasting ICAO ISA against real ECMWF ERA5 Monsoon and NOAA GFS Winter fields revealed a $+8.28\text{ K}$ to $+19.28\text{ K}$ tropical upper-troposphere warm anomaly that shifts monsoon persistent contrail risk upward to FL410, enabling simultaneous $100\%$ contrail elimination and $-0.47\%$ $\mathrm{CO_2}$ savings via a \SI{2000}{ft} step-down to FL390. Astronomic diurnal simulations quantified an $18.3\times$ jump in real ERA5 EF from daytime to post-sunset flights and sign-reversals between dawn SW cooling (\SI{-4.86e14}{J}) and dusk LW warming (\SI{+7.83e14}{J}) at FL350. Finally, non-circular ML benchmarks demonstrated $\text{ROC-AUC}=0.9374$ ($\text{PR-AUC}=0.5692$) on 6-hour-ahead real ERA5 PCZ forecasting and $R^2=0.9518$ ($\text{ROC-AUC}=0.9981$) for millisecond-scale CoCiP Energy Forcing surrogates, providing a reproducible foundation for climate-optimized flight dispatch over India.
+
+\bibliographystyle{plainnat}
+\bibliography{references}
+
+\end{document}

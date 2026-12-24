@@ -1,0 +1,5 @@
+Strategy,FL,CO2_kg,EF_J,CO2_delta_%,EF_delta_%,Dist_km,Time_min
+Original route (FL350),FL350,12674.5,3.879e+13,0.0%,0.0% (baseline),1614.2,117.0
+CO2-optimized (lowest fuel),FL290.0,12548.5,0.000e+00,-1.0%,-100.0%,1614.2,117.0
+Contrail-optimized (min EF),FL290.0,12548.5,0.000e+00,-1.0%,-100.0%,1614.2,117.0
+Climate-optimized (CO2 + EF),FL330.0,12628.0,-4.274e+13,-0.4%,-210.2%,1614.2,117.0

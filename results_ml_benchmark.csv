@@ -1,0 +1,8 @@
+Model,Precision,Recall,F1,ROC-AUC,PR-AUC,Brier,ECE
+Physics-only (SAC),1.0,1.0,1.0,1.0,1.0,0.0,0.0
+Logistic Regression,0.9978,0.9985,0.9981,1.0,1.0,0.0079,0.025
+Random Forest,0.9963,0.997,0.9966,0.9999,1.0,0.0054,0.0164
+Gradient Boosting (GBC),0.9985,0.9948,0.9966,1.0,1.0,0.0025,0.0037
+Hist Gradient Boosting (HGBC),0.9985,0.9955,0.997,1.0,1.0,0.0031,0.003
+MLP (2x hidden),0.9963,0.997,0.9966,1.0,1.0,0.0046,0.0101
+Physics + MLP Hybrid,1.0,1.0,1.0,1.0,1.0,0.0017,0.009

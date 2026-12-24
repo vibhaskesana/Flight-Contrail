@@ -1,0 +1,20 @@
+# Secrets & local environment
+.env
+env.txt
+local_data/windows_ca_bundle.pem
+
+# Python virtualenvs & bytecode
+venv/
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+
+# OS / editor noise
+.DS_Store
+Thumbs.db
+*.tmp
+
+# GRIB index caches & transient live raw dumps
+*.idx
+local_data/raw/openmeteo/live_*.json

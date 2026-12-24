@@ -1,0 +1,10 @@
+corridor,aircraft,co2_kg,fuel_kg,sac_wpts,total_wpts,sac_pct,ef_J
+Delhi-Mumbai,A320,12674.5,4010.9,88,88,100.0,0.0
+Delhi-Mumbai,A321,15570.4,4927.4,88,88,100.0,0.0
+Delhi-Mumbai,B738,13337.2,4220.6,88,88,100.0,0.0
+Bengaluru-Delhi,A320,12674.5,4010.9,88,88,100.0,0.0
+Bengaluru-Delhi,A321,15570.4,4927.4,88,88,100.0,0.0
+Bengaluru-Delhi,B738,13337.2,4220.6,88,88,100.0,0.0
+Chennai-Kolkata,A320,12674.5,4010.9,88,88,100.0,0.0
+Chennai-Kolkata,A321,15570.4,4927.4,88,88,100.0,0.0
+Chennai-Kolkata,B738,13337.2,4220.6,88,88,100.0,0.0

@@ -1,0 +1,7 @@
+Model,MAE_1e14_J,RMSE_1e14_J,R2
+Ridge Regression,2.908,4.896,0.3914
+Random Forest Regressor,0.515,1.608,0.9343
+Gradient Boosting (GBR),0.516,1.545,0.9394
+HistGradientBoosting (HGBR),0.838,2.187,0.8786
+MLP Regressor (64-32),0.588,1.377,0.9518
+Physics-Informed Hybrid,0.585,1.851,0.913

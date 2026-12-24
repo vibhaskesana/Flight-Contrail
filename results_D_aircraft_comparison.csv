@@ -1,0 +1,7 @@
+corridor,aircraft,alt_ft,FL,rhi_scale,co2_kg,fuel_kg,ef_J,sac_wpts,total_wpts,sac_pct,strategy
+Delhi-Mumbai,A320,35000,FL350,1.5,12674.5,4010.9,38785778493922.234,88,88,100.0,Standard FL350
+Delhi-Mumbai,A320,29000,FL290,1.5,12548.5,3971.0,0.0,0,30,0.0,Optimal FL290
+Delhi-Mumbai,A321,35000,FL350,1.5,15570.4,4927.4,-80866071839649.55,88,88,100.0,Standard FL350
+Delhi-Mumbai,A321,29000,FL290,1.5,15332.1,4851.9,0.0,0,30,0.0,Optimal FL290
+Delhi-Mumbai,B738,35000,FL350,1.5,13337.2,4220.6,39272894606615.164,88,88,100.0,Standard FL350
+Delhi-Mumbai,B738,29000,FL290,1.5,13142.0,4158.9,0.0,0,30,0.0,Optimal FL290
